@@ -1,0 +1,93 @@
+
+Efficient inference with SGLang: Text and Image generation (see screenshot in current directory)
+
+	Inference is the single biggest cost for running AI at scale.
+
+	SGLang is the solution to make inference efficent.
+
+AI Training
+	
+	Weeks to months processing time. Fixed cost.
+
+	Learns patterns from huge datasets and updates weights through backprop.
+
+AI Inference (fixed weights)
+
+	Applying learned knowledge by understanding & responding (generating outputs)
+
+	Inference costs scale with user prompts/queries.
+
+Reasons for high costs in AI inference:
+
+	- Scale: millions of users need to be served. This sheer volume multiplied by per-inference cost makes the overall cost higher. Each per-inference computation is a full-forward pass of the underlying neural network.
+
+	- Speed: Unlike training, there are strong incentives for inference to have low latency because it's user-facing. Typical requirements are in milliseconds.
+
+	- As the apetite for intelligence grows, so does the model parameters. More parameters leads to more expensive and complex computation.
+
+Hardware challenges which prevent straightforward solutions:
+
+	- GPU cost and scarcity
+	- Memory (model weights, activations and KV-cache all compete for memory)
+
+Orthogonal tradeoff between latency and throughput
+
+	If we want to maximize Latency (time per request) - assign one GPU per request.
+
+	If we want to maximize Throughput (requests per second) - wait & batch all requests into one big batch size and then run the inference.
+
+Auto-regressive nature of LLM inference
+	
+	- Sequential, one-at-a-time process
+	- Memory grows with every token (i.e. while you are generating the 1000th token, all other tokens must be in-memory)
+	- Harder to scale than training (note: training can be split across 100's of GPU's)
+
+The 3 vectors:
+
+	Q - Query: "What am I looking for?"
+
+		The current token asking a question to all previous tokens.
+
+	K - Key: "What do I contain?"
+
+		Each past token advertising its relevance to the query.
+
+	V - Value: "What do I contribute?"
+
+		The actual content retrieved once relevance is decided.
+
+	Important Note: K & V for each token are computed once and reused every subsequent step.
+
+	Insight from the above note: Build the entire KV computations once and store them. Later re-use them!
+
+	Step 1 - Prefill: Build the cache - process the full prompt in parallel. Compute & store K, V for every input token. Run once before generation begins.
+
+	Step 2 - Decode: Reuse the cache - generate one token at a time. Only the new tokens needs computation - all prior K, V are read from memory (computed in step1). Also keep caching the newly computed K & V.
+
+Radix Attention (see screenshot)
+
+	Prefix caching across user requests using Radix Tree data structure.
+
+	Even across different requests prompts share a lot of context. Examples:
+
+		- RAG artifacts: User asking query about a document. And then following up with more queries. In both these requests, the document must be processing by the underlying LLM because there is no inherent "state".
+
+		- System prompts: Always shared across all prompts.
+
+		- Chat history: Keeps increasing, but the prefix largely remains the same. So it needs a sliding-window-like processing.
+
+Future of inferenece (frontier research areas)
+
+	- Unified multi-modal inference: Currently each modality is processed separately. In future, for example, a coding workflow: should be able to take user's query, screenshot of the issue and then generate output tokens directly.
+
+	- SGLang JAX: SGLang is originally built in pytorch because it is most widely used. JAX, developed by google, runs natively on TPU's. Earlier, it was difficult to deploy, but now, with more widespread developer ecosystem, SGLang is being implemented in JAX too.
+
+	- RL training infrastructure: RL actually involves inference step too. The RL process is:
+
+		- Generate responses (inference) approx 50-80% time spent here
+		- Collect rewards
+		- Update model (training)
+
+	- Agentic inference: Inference here is characterised by interleaved tool-calls. During tool calls, GPU's sit idle waiting for the data. Therefore there's opportunity here to perform GPU scheduling, KV cache management, etc.
+
+	- Hardware Software Co-design: Make SGLang hardware agnostic with swappable backend (CUDA kernels, etc)
