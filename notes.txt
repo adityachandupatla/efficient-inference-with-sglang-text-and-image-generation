@@ -32,7 +32,7 @@ Hardware challenges which prevent straightforward solutions:
 
 Orthogonal tradeoff between latency and throughput
 
-	If we want to maximize Latency (time per request) - assign one GPU per request.
+	If we want to minimize Latency (time per request) - assign one GPU per request.
 
 	If we want to maximize Throughput (requests per second) - wait & batch all requests into one big batch size and then run the inference.
 
@@ -63,6 +63,12 @@ The 3 vectors:
 	Step 1 - Prefill: Build the cache - process the full prompt in parallel. Compute & store K, V for every input token. Run once before generation begins.
 
 	Step 2 - Decode: Reuse the cache - generate one token at a time. Only the new tokens needs computation - all prior K, V are read from memory (computed in step1). Also keep caching the newly computed K & V.
+
+	Input processing and output generation have different compute profiles.
+	- Input tokens are processed largely in parallel during the prefill phase. Given an input of N tokens, the model computes their hidden states and builds the KV cache efficiently using large matrix operations.
+	- Output tokens are generated sequentially during decoding. Token t+1 cannot be produced until token t exists, so GPU utilization is typically worse and latency per token is higher.
+	
+	Hence providers usually price: output token > input token
 
 Radix Attention (see screenshot)
 
